@@ -1,0 +1,30 @@
+name: Ponte GitHub Concord - controle negativo
+run-name: Ponte 397 controle negativo ${{ github.sha }}
+on:
+  push:
+    branches: [codex/ensaio-ponte-tripletas-397-01]
+    paths: ['.github/workflows/ponte-negativo-397.yml']
+permissions: {}
+jobs:
+  contrato:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Recusar resultado sintético com hash divergente
+        shell: bash
+        run: |
+          resultado=$(printf 'ponte-kit-v1-alterado' | sha256sum | cut -d ' ' -f1)
+          esperado=$(printf 'ponte-kit-v1' | sha256sum | cut -d ' ' -f1)
+          jq -n --arg obtido "$resultado" --arg esperado "$esperado" '{obtido:$obtido,esperado:$esperado}' > "$RUNNER_TEMP/controle-negativo.json"
+          if [[ "$resultado" != "$esperado" ]]; then
+            echo '::error::Controle negativo detectou hash divergente.'
+            exit 1
+          fi
+      - name: Registrar evidência do controle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: negativo-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/controle-negativo.json
+          if-no-files-found: error
+          retention-days: 1
