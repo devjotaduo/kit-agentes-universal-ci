@@ -1,0 +1,43 @@
+name: Ponte GitHub Concord - ensaio sintético
+run-name: Ponte 397 ${{ github.sha }}
+on:
+  push:
+    branches: [codex/ensaio-ponte-tripletas-397-01]
+    paths: [".github/workflows/ponte-tripletas-397.yml", "scripts/medir-ponte-397.sh"]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validar entrada e medir os modos
+        shell: bash
+        env:
+          BENCH_IMAGE: node@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
+          BENCH_CORRELATION: kit-397-${{ github.run_id }}
+          BENCH_TRIAL: ${{ matrix.trial }}
+        run: |
+          [[ "$BENCH_CORRELATION" =~ ^[a-zA-Z0-9_-]{1,64}$ ]]
+          [[ "$BENCH_IMAGE" =~ ^(docker\.io/library/)?node@sha256:[a-f0-9]{64}$ ]]
+          mkdir medidas
+          docker image ls -q --no-trunc | sort -u | xargs -r docker image inspect --format '{{range .RootFS.Layers}}{{println .}}{{end}}' | sort -u > /tmp/ponte-camadas-antes.txt
+          BENCH_OUTPUT=medidas/frio.json bash scripts/medir-ponte-397.sh frio
+          BENCH_OUTPUT=medidas/par.json bash scripts/medir-ponte-397.sh par
+          docker image inspect "$BENCH_IMAGE" --format '{{range .RootFS.Layers}}{{println .}}{{end}}' | sed '/^$/d' | sort -u > /tmp/ponte-camadas-imagem.txt
+          comm -12 /tmp/ponte-camadas-antes.txt /tmp/ponte-camadas-imagem.txt > /tmp/ponte-camadas-comuns.txt
+          jq -n --arg trial "$BENCH_TRIAL" --argjson reused "$(wc -l < /tmp/ponte-camadas-comuns.txt)" --argjson layers "$(wc -l < /tmp/ponte-camadas-imagem.txt)" '{trial:$trial,knownLayersBeforePull:$reused,totalImageLayers:$layers}' > medidas/camadas.json
+          (cd medidas && sha256sum frio.json par.json camadas.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ponte-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.trial }}
+          path: medidas/
+          if-no-files-found: error
+          retention-days: 1
