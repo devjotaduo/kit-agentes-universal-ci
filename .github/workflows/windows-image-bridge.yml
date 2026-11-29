@@ -50,6 +50,14 @@ jobs:
           $ids = docker image ls --digests --no-trunc --format '{{.Digest}}'
           if ($LASTEXITCODE) { throw 'Docker inventory failed' }
           $record['digestInInitialInventory'] = $ids -contains $bridge.digest
+          $indexRef = "$($bridge.image)@$($bridge.indexDigest)"
+          $record['indexInInitialInventory'] = $ids -contains $bridge.indexDigest
+          $record['preinstalledImageId'] = docker image inspect --format '{{.Id}}' $indexRef
+          if ($LASTEXITCODE) { throw 'Public index not present before pull' }
+          $offline = [Diagnostics.Stopwatch]::StartNew()
+          $probe = docker run --rm --pull never --network none $indexRef cmd.exe /d /c echo bridge-preinstalled
+          if ($LASTEXITCODE -or ($probe -join '').Trim() -ne 'bridge-preinstalled') { throw 'Preinstalled probe failed' }
+          $record['preinstalledRunMs'] = $offline.ElapsedMilliseconds
           $watch = [Diagnostics.Stopwatch]::StartNew()
           docker pull $ref
           if ($LASTEXITCODE) { throw 'Docker pull failed' }

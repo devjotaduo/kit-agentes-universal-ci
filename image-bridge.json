@@ -3,5 +3,6 @@
   "image": "mcr.microsoft.com/windows/nanoserver",
   "digest": "sha256:076562f66717cad7b814e9665a95d1d773fcb073de511aa1929601dab50e8b58",
   "platform": "windows/amd64",
-  "runner": "windows-2022"
+  "runner": "windows-2022",
+  "indexDigest": "sha256:0b85b25c76e25efeb8e5f772d1d44bc24a54e0a8e4917385bc810a847952cdea"
 }
