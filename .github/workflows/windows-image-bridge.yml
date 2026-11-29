@@ -1,0 +1,75 @@
+name: Windows image bridge
+on:
+  push:
+    branches: [codex/ensaio-win-cache-51c4]
+    paths: ['image-bridge.json', '.github/workflows/windows-image-bridge.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Restore registry manifest
+        id: manifest
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: image-metadata
+          key: windows-manifest-${{ github.sha }}
+      - name: Verify immutable manifest
+        shell: pwsh
+        env:
+          CACHE_HIT: ${{ steps.manifest.outputs.cache-hit }}
+        run: |
+          $bridge = Get-Content -Raw image-bridge.json | ConvertFrom-Json
+          $manifest = 'image-metadata/manifest.json'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          if ($env:CACHE_HIT -ne 'true') {
+            New-Item image-metadata -ItemType Directory -Force | Out-Null
+            Invoke-WebRequest "https://mcr.microsoft.com/v2/windows/nanoserver/manifests/$($bridge.digest)" -Headers @{Accept='application/vnd.docker.distribution.manifest.v2+json'} -OutFile $manifest
+          }
+          $hash = (Get-FileHash $manifest).Hash.ToLowerInvariant()
+          if ("sha256:$hash" -ne $bridge.digest) { throw 'Manifest digest mismatch' }
+          $record = [ordered]@{run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;source=$bridge.sourceCommit;mirror=$env:GITHUB_SHA;image=$bridge.image;digest=$bridge.digest;machine=$env:COMPUTERNAME;runnerImage=$env:ImageVersion;manifestHit=($env:CACHE_HIT -eq 'true');manifestBytes=(Get-Item $manifest).Length;manifestFetchOrReadAndVerifyMs=$clock.ElapsedMilliseconds}
+          $record | ConvertTo-Json | Set-Content metrics.json
+      - name: Save verified manifest
+        if: steps.manifest.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: image-metadata
+          key: windows-manifest-${{ github.sha }}
+      - name: Pull and consume twice
+        shell: pwsh
+        run: |
+          $bridge = Get-Content -Raw image-bridge.json | ConvertFrom-Json
+          $ref = "$($bridge.image)@$($bridge.digest)"
+          $record = Get-Content -Raw metrics.json | ConvertFrom-Json -AsHashtable
+          $ids = docker image ls --digests --no-trunc --format '{{.Digest}}'
+          if ($LASTEXITCODE) { throw 'Docker inventory failed' }
+          $record['digestInInitialInventory'] = $ids -contains $bridge.digest
+          $watch = [Diagnostics.Stopwatch]::StartNew()
+          docker pull $ref
+          if ($LASTEXITCODE) { throw 'Docker pull failed' }
+          $record['pullMs'] = $watch.ElapsedMilliseconds
+          $record['dockerImageId'] = docker image inspect --format '{{.Id}}' $ref
+          if ($LASTEXITCODE) { throw 'Docker inspect failed' }
+          foreach ($trial in 1,2) {
+            $watch.Restart()
+            $output = docker run --rm --pull never --network none $ref cmd.exe /d /c echo bridge-ok
+            if ($LASTEXITCODE -or ($output -join '').Trim() -ne 'bridge-ok') { throw "Trial $trial failed" }
+            $record["execution${trial}Ms"] = $watch.ElapsedMilliseconds
+          }
+          $record | ConvertTo-Json | Tee-Object -FilePath metrics.json
+      - name: Export measured bridge
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bridge-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            image-bridge.json
+            image-metadata/manifest.json
+            metrics.json
+          retention-days: 1
+          if-no-files-found: error

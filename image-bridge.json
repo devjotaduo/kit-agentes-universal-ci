@@ -1,0 +1,7 @@
+{
+  "sourceCommit": "f7d3b16ece239158e1140785b017794eab685e69",
+  "image": "mcr.microsoft.com/windows/nanoserver",
+  "digest": "sha256:076562f66717cad7b814e9665a95d1d773fcb073de511aa1929601dab50e8b58",
+  "platform": "windows/amd64",
+  "runner": "windows-2022"
+}
