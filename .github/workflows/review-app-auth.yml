@@ -1,0 +1,46 @@
+name: Verificar GitHub App de revisão
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  review:
+    name: Confirmar acesso de leitura do App
+    if: github.ref == 'refs/heads/main'
+    environment: review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SOURCE_OWNER: jotaduo2-eng
+      SOURCE_REPO: kit-agentes-universal
+    steps:
+      - name: Conferir configuração de review
+        shell: bash
+        env:
+          REVIEW_APP_ID: ${{ vars.APP_ID }}
+          REVIEW_APP_KEY: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+        run: |
+          if [[ ! "$REVIEW_APP_ID" =~ ^[0-9]+$ || -z "$REVIEW_APP_KEY" ]]; then
+            echo '::error::Configure APP_ID e REVIEW_APP_PRIVATE_KEY no ambiente review.'
+            exit 1
+          fi
+      - name: Gerar token temporário do App
+        id: review-app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.REVIEW_APP_PRIVATE_KEY }}
+          owner: ${{ env.SOURCE_OWNER }}
+          repositories: ${{ env.SOURCE_REPO }}
+          permission-pull-requests: read
+      - name: Conferir leitura de pull requests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.review-app.outputs.token }}
+        run: |
+          gh api --silent "repos/$SOURCE_OWNER/$SOURCE_REPO/pulls?state=all&per_page=1"
+          printf '%s\n' '## GitHub App de revisão' \
+            'Token temporário emitido e leitura de pull requests do Kit confirmada.' \
+            >> "$GITHUB_STEP_SUMMARY"
