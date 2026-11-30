@@ -93,6 +93,22 @@ jobs:
             /*.test.mjs
             # Os testes simulacoes*.test.mjs exigem simulacoes/isolado.sh e o Concord real no CI: rodam em job próprio.
             !/simulacoes*.test.mjs
+            # A copia instalada da raiz: o guard (copia-instalada.test.mjs) compara template/ com ela.
+            # Os seis documentos que o instalador entrega em docs/ vem nominalmente; os internos do repo nao entram.
+            /.agent-flow/
+            /.agent-kit/
+            /.agents/
+            /.claude/
+            /.codex/
+            /.mcp.json
+            /AGENTS.md
+            /CLAUDE.md
+            /docs/agent-flow.md
+            /docs/comunicacao.md
+            /docs/concord-chamadas.md
+            /docs/governanca-de-acessos.md
+            /docs/guarda-ferramentas.md
+            /docs/orquestracao.md
       - name: Conferir que os testes vieram
         run: ls src/*.test.mjs > /dev/null && test -f src/install.mjs && test -d src/template
       # O upload segue links: um link no commit levaria arquivos do runner, ou o .git, para o artefato público.
