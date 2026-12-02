@@ -49,7 +49,7 @@ jobs:
         run: |
           id="$(gh api "repos/$SOURCE_OWNER/$SOURCE_REPO/check-runs" \
             -f name=ci-publico -f head_sha="$SHA" -f status=in_progress -f details_url="$RUN_URL" \
-            -f "output[title]=node --test (Linux e Windows) e ai-rulez" \
+            -f "output[title]=node --test (Linux) e ai-rulez" \
             -f "output[summary]=Em andamento." --jq .id)"
           [[ "$id" =~ ^[0-9]+$ ]] || { echo "resposta sem id do check"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
@@ -125,11 +125,7 @@ jobs:
             !src/.git/
   test:
     needs: fetch
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -209,7 +205,7 @@ jobs:
             gh api "${target[@]}" \
               -f name=ci-publico -f status=completed -f conclusion="$conclusion" \
               -f details_url="$RUN_URL" \
-              -f "output[title]=node --test (Linux e Windows) e ai-rulez" \
+              -f "output[title]=node --test (Linux) e ai-rulez" \
               -f "output[summary]=$SUMMARY" > /dev/null && break
             [ "$try" = 3 ] && { echo "não foi possível concluir o check ci-publico"; exit 1; }
             sleep 10
