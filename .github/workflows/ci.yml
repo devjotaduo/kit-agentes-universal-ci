@@ -3,7 +3,7 @@
 # e o resultado volta para aquele commit como check run "ci-publico", publicado pelo mesmo App.
 #
 # A chave do App só existe nos jobs "start", "fetch" e "report", que não executam nada do commit. Os jobs que executam
-# o código ("test" e "ai-rulez") recebem os arquivos por artefato e não referenciam nenhum segredo: um teste
+# o código ("test", "simulacoes" e "ai-rulez") recebem os arquivos por artefato e não referenciam nenhum segredo: um teste
 # malicioso não tem chave nem token para ler da memória do runner.
 # O artefato fica visível neste repositório público por um dia: é o mesmo subconjunto que antes era commitado aqui.
 name: ci
@@ -91,8 +91,8 @@ jobs:
             /.gitignore
             /CHANGELOG.md
             /*.test.mjs
-            # Os testes simulacoes*.test.mjs exigem simulacoes/isolado.sh e o Concord real no CI: rodam em job próprio.
-            !/simulacoes*.test.mjs
+            # simulacoes*.test.mjs rodam só no job "simulacoes" (isolado.sh e Concord real).
+            /simulacoes/
             # A copia instalada da raiz: o guard (copia-instalada.test.mjs) compara template/ com ela.
             # Os seis documentos que o instalador entrega em docs/ vem nominalmente; os internos do repo nao entram.
             /.agent-flow/
@@ -142,7 +142,43 @@ jobs:
           git config --global init.defaultBranch main
           git init -q && git add -A && git commit -q -m "ci: ${{ github.run_id }}"
           ls *.test.mjs > /dev/null
-      - run: node --test
+      # As simulações falham no CI fora do isolado.sh: quem as roda é o job "simulacoes".
+      - run: rm simulacoes*.test.mjs && node --test
+  # Simulações N1 (PLANO-SIMULACOES.md): Concord real na versão fixada em simulacoes/harness.mjs, sem rede e com o
+  # checkout só para leitura. Sem segredo, como o "test". Sem a variável do Concord ou sem unshare, o job falha.
+  simulacoes:
+    needs: fetch
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fonte
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - shell: bash
+        run: |
+          git config --global user.name "kit-ci"
+          git config --global user.email "kit-ci@users.noreply.github.com"
+          git config --global init.defaultBranch main
+          git init -q && git add -A && git commit -q -m "ci: ${{ github.run_id }}"
+      # Fora do /tmp, que o isolado.sh cobre com um tmpfs novo.
+      - name: Instalar o Concord fixado
+        shell: bash
+        run: |
+          versao="$(node -e 'import("./simulacoes/harness.mjs").then((h) => console.log(h.CONCORD_VERSAO))')"
+          npm install --prefix "$RUNNER_TEMP/concord" --no-audit --no-fund "@concord-ai/concord-mcp@$versao"
+          entry="$RUNNER_TEMP/concord/node_modules/@concord-ai/concord-mcp/dist/index.js"
+          test -f "$entry"
+          echo "AGENT_KIT_TEST_CONCORD_ENTRY=$entry" >> "$GITHUB_ENV"
+      # O ubuntu-latest restringe namespace de usuário pelo AppArmor; sem liberar, o isolado.sh cairia no Docker.
+      - name: Rodar as simulações isoladas
+        shell: bash
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -rmn true
+          bash simulacoes/isolado.sh
   # Regras, skills e configurações dos agentes, conferidas pelo ai-rulez (versão fixa).
   ai-rulez:
     needs: fetch
@@ -163,7 +199,7 @@ jobs:
         working-directory: template
   # Publica o resultado no commit do repositório privado. Este job não baixa nem executa o código testado.
   report:
-    needs: [start, fetch, test, ai-rulez]
+    needs: [start, fetch, test, simulacoes, ai-rulez]
     # Roda sempre, para o check aberto pelo "start" não ficar em andamento: cancelamento publica cancelled
     # (que não satisfaz o check exigido) e falha em qualquer job publica failure.
     if: ${{ always() }}
@@ -187,11 +223,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SHA: ${{ inputs.sha }}
-          OK: ${{ needs.fetch.result == 'success' && needs.test.result == 'success' && needs.ai-rulez.result == 'success' }}
+          OK: ${{ needs.fetch.result == 'success' && needs.test.result == 'success' && needs.simulacoes.result == 'success' && needs.ai-rulez.result == 'success' }}
           CANCELLED: ${{ contains(needs.*.result, 'cancelled') }}
           CHECK: ${{ needs.start.outputs.check }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SUMMARY: "node --test: ${{ needs.test.result }}; ai-rulez: ${{ needs.ai-rulez.result }}"
+          SUMMARY: "node --test: ${{ needs.test.result }}; simulacoes: ${{ needs.simulacoes.result }}; ai-rulez: ${{ needs.ai-rulez.result }}"
         run: |
           conclusion=failure
           [ "$CANCELLED" = "true" ] && conclusion=cancelled
