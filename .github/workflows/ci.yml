@@ -87,6 +87,8 @@ jobs:
             /scripts/medir-uso.mjs
             /scripts/vigia-fornecedores.mjs
             /scripts/publish-release.mjs
+            /scripts/simular.mjs
+            /scripts/simular/
             /install.mjs
             /.gitignore
             /CHANGELOG.md
