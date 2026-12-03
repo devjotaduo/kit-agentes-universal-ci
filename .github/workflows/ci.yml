@@ -47,10 +47,19 @@ jobs:
           SHA: ${{ inputs.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          id="$(gh api "repos/$SOURCE_OWNER/$SOURCE_REPO/check-runs" \
-            -f name=ci-publico -f head_sha="$SHA" -f status=in_progress -f details_url="$RUN_URL" \
-            -f "output[title]=node --test (Linux) e ai-rulez" \
-            -f "output[summary]=Em andamento." --jq .id)"
+          # Um commit tem um check "ci-publico". Quando a execução repete o commit, o check que já
+          # existe é reaproveitado em vez de criado outro: dois checks com o mesmo nome deixavam o
+          # merge travado enquanto o novo estivesse em andamento, e o veredito antigo continuava valendo.
+          anterior="$(gh api "repos/$SOURCE_OWNER/$SOURCE_REPO/commits/$SHA/check-runs" \
+            --jq '[.check_runs[] | select(.name == "ci-publico")] | sort_by(.id) | last | .id // empty')"
+          if [[ "$anterior" =~ ^[0-9]+$ ]]; then
+            id="$anterior"
+          else
+            id="$(gh api "repos/$SOURCE_OWNER/$SOURCE_REPO/check-runs" \
+              -f name=ci-publico -f head_sha="$SHA" -f status=in_progress -f details_url="$RUN_URL" \
+              -f "output[title]=node --test (Linux) e ai-rulez" \
+              -f "output[summary]=Em andamento." --jq .id)"
+          fi
           [[ "$id" =~ ^[0-9]+$ ]] || { echo "resposta sem id do check"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
   # Único job que lê o repositório privado. Não executa nada do que baixa.
