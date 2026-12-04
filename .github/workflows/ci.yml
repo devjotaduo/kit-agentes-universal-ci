@@ -108,7 +108,7 @@ jobs:
             # simulacoes*.test.mjs rodam só no job "simulacoes" (isolado.sh e Concord real).
             /simulacoes/
             # A copia instalada da raiz: o guard (copia-instalada.test.mjs) compara template/ com ela.
-            # Os seis documentos que o instalador entrega em docs/ vem nominalmente; os internos do repo nao entram.
+            # Os sete documentos que o instalador entrega em docs/ vem nominalmente; os internos do repo nao entram.
             /.agent-flow/
             /.agent-kit/
             /.agents/
@@ -123,6 +123,7 @@ jobs:
             /docs/governanca-de-acessos.md
             /docs/guarda-ferramentas.md
             /docs/orquestracao.md
+            /docs/ci-espelho-config.md
             /fixtures/
             /.ci-espelho.json
             !.env*
