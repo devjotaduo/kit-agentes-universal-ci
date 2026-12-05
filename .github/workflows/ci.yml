@@ -169,7 +169,7 @@ jobs:
           ls *.test.mjs > /dev/null
       - shell: bash
         run: |
-          rm simulacoes*.test.mjs && node --test
+          rm -f simulacoes*.test.mjs desafio-*.test.mjs && node --test # o material do desafio nao vem no espelho: o caso oculto ficaria no artefato publico
 
   # Job extra do arquivo de customização: simulacoes.
   simulacoes:
